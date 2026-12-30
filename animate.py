@@ -21,7 +21,7 @@ from PIL import Image
 
 SIZE, FPS, DURATION = 512, 18, 2.5
 FRAMES = round(FPS * DURATION)        # 60
-BASE = 0.86                            # margem segura
+BASE = 0.78                            # margem segura p/ movimentos expressivos sem cortar
 MAX_BYTES = 245 * 1024
 FALLBACK_MAX_BYTES = 250 * 1024
 TAU = math.tau
@@ -40,54 +40,120 @@ def pulse(t, cycles=1, phase=0.0):
 
 
 def spec(kind, t):
-    """Transformacao no instante t (0..1, periodica = loop sem salto)."""
+    """Transformacao expressiva e unica por figurinha no instante t (0..1, periodica = loop sem salto)."""
     s = dict(sx=1.0, sy=1.0, rot=0.0, dx=0.0, dy=0.0, anchor_bottom=False,
-             bright=1.0, tint=None, shimmer=False)
-    if kind == "gm":                      # bounce alegre + aceno -3..+3 + brilho quente
-        lift = pulse(t, 2)
-        s.update(dy=-13 * lift, rot=3 * wave(t), sy=1 + 0.02 * lift - 0.015 * (1 - lift),
-                 sx=1 - 0.012 * lift, anchor_bottom=True,
-                 tint=((255, 190, 80), 0.10 * pulse(t)))
-    elif kind == "gn":                    # respiracao lenta 0.97->1.02 + balanco de sono
-        sc = 0.995 + 0.025 * wave(t, 1, -0.25)
-        s.update(sx=sc, sy=sc, rot=1.6 * wave(t), dy=4 * wave(t, 1, -0.25),
-                 bright=1 - 0.02 * pulse(t))
-    elif kind == "lfg":                   # pulo energetico squash & stretch + micro-vibracao
-        lift = pulse(t, 2)
-        s.update(dy=-22 * lift, sy=1 + 0.045 * lift - 0.045 * (1 - lift),
-                 sx=1 - 0.035 * lift + 0.03 * (1 - lift),
-                 dx=1.4 * wave(t, 12), rot=1.5 * wave(t, 2), anchor_bottom=True)
-    elif kind == "hodl":                  # pulso confiante + shimmer diagonal
-        sc = 1 + 0.02 * wave(t)
-        s.update(sx=sc, sy=sc, dy=-3 * pulse(t), shimmer=True)
-    elif kind == "wagmi":                 # pulo comemorativo duplo + balanco festivo
-        lift = pulse(t, 2)
-        s.update(dy=-17 * lift, rot=4 * wave(t, 2),
-                 sy=1 + 0.04 * lift - 0.03 * (1 - lift),
-                 sx=1 - 0.025 * lift + 0.02 * (1 - lift), anchor_bottom=True,
-                 bright=1 + 0.035 * pulse(t, 4))
-    elif kind == "pump":                  # impulso diagonal p/ cima + pulso verde
-        lift = pulse(t)
-        s.update(dx=11 * wave(t), dy=-17 * lift, rot=-2.5 * lift,
-                 sy=1 + 0.03 * lift, sx=1 - 0.015 * lift,
-                 tint=((82, 250, 50), 0.09 * lift))
-    elif kind == "rekt":                  # tremor comico de tontura
-        amp = 0.45 + 0.55 * pulse(t)
-        s.update(rot=5 * amp * wave(t, 3), dx=3 * amp * wave(t, 9),
-                 dy=2.5 * amp * wave(t, 6, 0.25), bright=1 - 0.02 * pulse(t, 3))
-    elif kind == "dyor":                  # zoom de curiosidade 1.00->1.05 + inclinacao
-        sc = 1.025 - 0.025 * math.cos(TAU * t)
-        s.update(sx=sc, sy=sc, rot=2 * wave(t), dy=-2 * pulse(t))
-    elif kind == "fud":                   # recuo curto + impacto frontal
-        impact = max(0.0, wave(t)) ** 3
-        recoil = max(0.0, -wave(t)) ** 2
-        sc = 1 + 0.045 * impact - 0.025 * recoil
-        s.update(sx=sc, sy=sc, dx=-7 * recoil + 1.2 * wave(t, 14) * impact,
-                 rot=-1.5 * recoil)
-    elif kind == "moon":                  # vibracao de motor + flutuacao diagonal
-        s.update(dx=12 * wave(t) + 1.3 * wave(t, 15),
-                 dy=-14 * pulse(t) + 1.3 * wave(t, 13, 0.3),
-                 rot=2.2 * wave(t, 1, 0.25))
+             bright=1.0, tint=None, shimmer=False, shimmer_cycles=1)
+    if kind == "gm":                      # aceno alegre + pulo simpatico + brilho dourado
+        lift = pulse(t, 2, 0.0)
+        s.update(
+            dy=-24 * lift,
+            rot=8.5 * wave(t, 2, 0.1),
+            sy=1.0 + 0.06 * lift - 0.04 * (1 - lift),
+            sx=1.0 - 0.04 * lift + 0.03 * (1 - lift),
+            anchor_bottom=True,
+            tint=((255, 200, 90), 0.13 * pulse(t, 1, 0.0)),
+        )
+    elif kind == "gn":                    # sono lento e relaxado, fase defasada + tom noturno
+        sway = wave(t, 1, 0.35)
+        breath = wave(t, 1, 0.10)
+        sc = 0.99 + 0.035 * breath
+        s.update(
+            sx=sc, sy=sc,
+            rot=-7.0 * sway,
+            dx=8 * sway,
+            dy=14 * breath,
+            bright=1.0 - 0.04 * pulse(t, 1, 0.35),
+            tint=((110, 150, 255), 0.09 * pulse(t, 1, 0.35)),
+        )
+    elif kind == "lfg":                   # 3 pulos rapidos com squash & stretch forte + adrenalina
+        lift = pulse(t, 3, 0.08)
+        s.update(
+            dy=-34 * lift,
+            sy=1.0 + 0.10 * lift - 0.08 * (1 - lift),
+            sx=1.0 - 0.08 * lift + 0.07 * (1 - lift),
+            dx=3.5 * wave(t, 12),
+            rot=4.5 * wave(t, 3, 0.08),
+            anchor_bottom=True,
+            bright=1.0 + 0.07 * lift,
+        )
+    elif kind == "hodl":                  # postura firme + peso solido + duplo shimmer de diamante
+        thump = pulse(t, 1, 0.25) ** 3
+        s.update(
+            sx=1.0 + 0.045 * thump,
+            sy=1.0 - 0.045 * thump,
+            dy=10 * thump,
+            rot=3.5 * wave(t, 1, 0.25),
+            anchor_bottom=True,
+            shimmer=True,
+            shimmer_cycles=2,
+        )
+    elif kind == "wagmi":                 # danca comemorativa lateral + balanco festivo
+        hop = pulse(t, 4, 0.12)
+        sway = wave(t, 2, 0.12)
+        s.update(
+            dx=20 * sway,
+            dy=-24 * hop,
+            rot=9.5 * sway,
+            sy=1.0 + 0.07 * hop - 0.04 * (1 - hop),
+            sx=1.0 - 0.05 * hop + 0.03 * (1 - hop),
+            anchor_bottom=True,
+            bright=1.0 + 0.06 * hop,
+        )
+    elif kind == "pump":                  # impulso diagonal de grafico subindo + pulso neon #52FA32
+        surge = pulse(t, 1, 0.18) ** 0.75
+        bump = pulse(t, 3, 0.18)
+        s.update(
+            dx=16 * wave(t, 1, -0.07),
+            dy=-30 * surge - 6 * bump,
+            rot=-7.5 * surge,
+            sy=1.0 + 0.07 * surge,
+            sx=1.0 - 0.035 * surge,
+            tint=((82, 250, 50), 0.14 * surge),
+            shimmer=True,
+            shimmer_cycles=1,
+        )
+    elif kind == "rekt":                  # tranco forte + sacudida comica de tontura
+        hit = pulse(t, 2, 0.30)
+        shake = wave(t, 8, 0.0) * (0.35 + 0.65 * hit)
+        s.update(
+            rot=12.0 * wave(t, 1, 0.15) + 3.0 * shake,
+            dx=11.0 * shake,
+            dy=16.0 * hit,
+            sx=1.0 + 0.06 * hit,
+            sy=1.0 - 0.07 * hit,
+            bright=1.0 - 0.05 * hit,
+        )
+    elif kind == "dyor":                  # zoom curioso de lupa + inclinacao investigativa
+        zoom = pulse(t, 1, 0.42)
+        sc = 0.94 + 0.16 * zoom
+        s.update(
+            sx=sc, sy=sc,
+            rot=-8.5 * wave(t, 1, 0.42),
+            dx=12 * wave(t, 1, 0.17),
+            dy=-6 * zoom,
+        )
+    elif kind == "fud":                   # balanco rapido de "NAO" + empurrao frontal firme
+        burst = pulse(t, 1, 0.50) ** 2
+        no_shake = wave(t, 5, 0.0) * burst
+        push = pulse(t, 1, 0.0) ** 3
+        sc = 1.0 + 0.09 * push - 0.04 * burst
+        s.update(
+            sx=sc, sy=sc,
+            dx=18 * no_shake,
+            rot=7.5 * no_shake - 3.0 * push,
+            dy=-8 * push,
+        )
+    elif kind == "moon":                  # vibracao de motor + decolagem orbital diagonal
+        arc = pulse(t, 1, 0.22)
+        s.update(
+            dx=22 * wave(t, 1, 0.08) + 2.8 * wave(t, 14),
+            dy=-30 * arc + 2.8 * wave(t, 13, 0.3),
+            rot=-10.0 * wave(t, 1, 0.22),
+            sy=1.0 + 0.05 * arc,
+            sx=1.0 - 0.03 * arc,
+            shimmer=True,
+            shimmer_cycles=1,
+        )
     return s
 
 
@@ -109,6 +175,13 @@ def render_frame(art, kind, t):
         y = round(bottom - img.height)
     else:
         y = round((SIZE - img.height) / 2 + s["dy"])
+    x = max(0, min(SIZE - img.width, x))
+    y = max(0, min(SIZE - img.height, y))
+    if img.width > SIZE or img.height > SIZE:
+        scale = min(SIZE / img.width, SIZE / img.height)
+        img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))), Image.BICUBIC)
+        x = max(0, min(SIZE - img.width, round((SIZE - img.width) / 2)))
+        y = max(0, min(SIZE - img.height, round((SIZE - img.height) / 2)))
     canvas.alpha_composite(img, (x, y))
 
     if s["bright"] == 1.0 and not s["tint"] and not s["shimmer"]:
@@ -125,7 +198,9 @@ def render_frame(art, kind, t):
                 + rgb * amt * (1 - alpha) * 0  # so onde ha arte
             rgb = np.where(alpha > 0, rgb, arr[..., :3])
         if s["shimmer"]:
-            center = -0.25 + 1.5 * t       # entra e sai do quadro: loop limpo
+            cyc = s.get("shimmer_cycles", 1)
+            tt = (t * cyc) % 1.0
+            center = -0.25 + 1.5 * tt      # entra e sai do quadro: loop limpo
             band = np.exp(-((_DIAG - center) ** 2) / (2 * 0.09 ** 2))
             rgb = rgb + 90.0 * band[..., None] * alpha
         arr[..., :3] = np.clip(rgb, 0, 255)
