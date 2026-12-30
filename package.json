@@ -1,0 +1,1 @@
+{"description":"Microserviço de figurinhas animadas (.webm VP9) do Bear Hub Tracker Bot","engines":{"node":">=18"},"main":"server.js","name":"bearhub-sticker-render","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}

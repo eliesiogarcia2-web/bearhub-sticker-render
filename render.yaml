@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: bearhub-sticker-render
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: STICKER_RENDER_SECRET
+        sync: false
