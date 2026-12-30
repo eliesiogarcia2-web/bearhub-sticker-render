@@ -2,8 +2,8 @@
 """Bear Hub — anima as 10 artes ilustradas do /stickers (sem redesenhar nada).
 
 Recebe PNG/WebP transparentes 512x512 por tipo e devolve Video Stickers do
-Telegram: .webm VP9 (libvpx-vp9), yuva420p transparente, 512x512, 30fps,
-2.5s em loop, sem audio, < 256 KB (re-encoda se passar de 240 KB).
+Telegram: .webm VP9 (libvpx-vp9), yuva420p transparente, 512x512, 24fps,
+2.5s em loop, sem audio, < 256 KB (re-encoda se passar de 245 KB).
 
 A arte original e preservada 100%: so transformacoes 2D suaves (squash &
 stretch, rotacao, flutuacao, pulso) + brilho sutil mascarado pelo alpha.
@@ -18,10 +18,11 @@ import argparse, json, math, os, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
 
-SIZE, FPS, DURATION = 512, 30, 2.5
-FRAMES = int(FPS * DURATION)          # 75
+SIZE, FPS, DURATION = 512, 24, 2.5
+FRAMES = round(FPS * DURATION)        # 60
 BASE = 0.86                            # margem segura
-MAX_BYTES = 240 * 1024
+MAX_BYTES = 245 * 1024
+FALLBACK_MAX_BYTES = 250 * 1024
 TAU = math.tau
 TYPES = ["gm", "gn", "lfg", "hodl", "wagmi", "pump", "rekt", "dyor", "fud", "moon"]
 EMOJI = {"gm": "☀️", "gn": "🌙", "lfg": "🔥", "hodl": "💎", "wagmi": "🎉",
@@ -133,21 +134,42 @@ def render_frame(art, kind, t):
 
 
 def encode(frames_dir, out):
-    for crf in (46, 52, 58, 64):
+    def run(rate_control):
         subprocess.run(
             ["ffmpeg", "-y", "-filter_threads", "1",
              "-filter_complex_threads", "1",
              "-threads", "1", "-framerate", str(FPS), "-i",
              os.path.join(frames_dir, "f%03d.png"),
              "-an", "-c:v", "libvpx-vp9", "-threads", "1", "-pix_fmt", "yuva420p",
-             "-b:v", "0", "-crf", str(crf), "-deadline", "realtime",
+             *rate_control, "-deadline", "realtime",
              "-cpu-used", "6", "-row-mt", "1", "-auto-alt-ref", "0",
              "-t", str(DURATION), out],
             check=True, capture_output=True)
-        size = os.path.getsize(out)
-        if size <= MAX_BYTES:
+        return os.path.getsize(out)
+
+    # VP9 aceita CRF de 0 a 63.
+    for crf in (46, 52, 58, 63):
+        size = run(["-b:v", "0", "-crf", str(crf)])
+        if size <= MAX_BYTES or (crf == 63 and size <= FALLBACK_MAX_BYTES):
             return size, crf
-    raise RuntimeError(f"{out} passou de 256 KB mesmo com crf alto")
+
+    # Artes muito detalhadas: limita o bitrate progressivamente.
+    for bitrate, maxrate in ((520, 560), (380, 420), (260, 300)):
+        size = run(["-b:v", f"{bitrate}k", "-maxrate", f"{maxrate}k",
+                    "-bufsize", f"{maxrate}k"])
+        if size <= FALLBACK_MAX_BYTES:
+            return size, 63
+
+    # Ultimo recurso: reduz detalhes (inclusive no alpha), mantendo o quadro
+    # 512x512, a transparencia, os 24 fps e a duracao de 2.5 s.
+    for detail in (256, 128, 64, 32, 16, 8, 4):
+        filters = (f"format=rgba,scale={detail}:{detail}:flags=area,"
+                   f"scale={SIZE}:{SIZE}:flags=bilinear,format=yuva420p")
+        size = run(["-vf", filters, "-b:v", "0", "-crf", "63"])
+        if size <= FALLBACK_MAX_BYTES:
+            return size, 63
+
+    raise RuntimeError(f"{out} passou de 256 KB mesmo com limite de bitrate")
 
 
 def animate_one(job):
