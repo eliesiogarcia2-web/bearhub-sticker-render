@@ -13,6 +13,7 @@ Uso CLI:  python3 animate.py --input-dir DIR --output-dir DIR
           (arquivos de entrada: gm.png, gn.png, lfg.png, hodl.png,
            wagmi.png, pump.png, rekt.png, dyor.png, fud.png, moon.png;
            tambem aceita os nomes do pack: figurinha-*-512.png)
+          --only gm  -> anima so 1 figurinha (POST /animate-one)
 """
 import argparse, json, math, os, subprocess, sys, tempfile
 import numpy as np
@@ -213,13 +214,22 @@ def main():
     ap.add_argument("--input-dir", required=True)
     ap.add_argument("--output-dir", required=True)
     ap.add_argument("--keep-frames", action="store_true")
+    ap.add_argument("--only", default=None,
+                    help="anima so 1 tipo (ex.: gm); sem esta opcao anima os 10")
     args = ap.parse_args()
+    if args.only is not None:
+        only = ALIASES.get(args.only.strip().lower(), args.only.strip().lower())
+        if only not in TYPES:
+            print(json.dumps({"error": f"tipo invalido: {args.only}"})); sys.exit(1)
+        wanted = [only]
+    else:
+        wanted = list(TYPES)
     found = find_inputs(args.input_dir)
-    missing = [k for k in TYPES if k not in found]
+    missing = [k for k in wanted if k not in found]
     if missing:
         print(json.dumps({"error": f"faltam artes: {missing}"})); sys.exit(1)
     os.makedirs(args.output_dir, exist_ok=True)
-    jobs = [(k, found[k], args.output_dir, args.keep_frames) for k in TYPES]
+    jobs = [(k, found[k], args.output_dir, args.keep_frames) for k in wanted]
     # Sequencial: reduz o pico de memoria no Render Free (512 MB).
     results = [animate_one(job) for job in jobs]
     print(json.dumps({"stickers": results}, ensure_ascii=False))

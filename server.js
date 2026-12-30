@@ -3,7 +3,8 @@
  * Bear Hub — microserviço de figurinhas animadas (Video Stickers do Telegram).
  * Sem dependências npm: Node >= 18 (fetch nativo) + ffmpeg com librsvg e libvpx-vp9.
  *
- *   GET  /health      -> { ok: true }
+ *   GET  /health      -> { ok: true } (GET / tambem)
+ *   POST /animate-one -> 1 figurinha ilustrada animada: { type, imageBase64 }
  *   POST /render-pack -> header X-Sticker-Secret obrigatório (env STICKER_RENDER_SECRET)
  *        entrada:  { symbol, logoUrl, brandName }   (logoBase64 opcional, p/ testes)
  *        saída:    { symbol, stickers: [{ emoji, name, bytes, webmBase64 }] }
@@ -545,6 +546,35 @@ async function animatePack(input) {
   }
 }
 
+/* ---------- /animate-one: anima 1 arte por chamada (Render Free, 0.1 CPU) ---------- */
+// entrada: { type: "<kind>", imageBase64: "<base64 PNG>" }
+// saida:   { sticker: { emoji, name, bytes, webmBase64 } }
+// 1 figurinha por requisicao termina bem antes do timeout HTTP; o bot
+// chama 10 vezes (1 por tipo) e guarda o progresso entre as chamadas.
+async function animateOne(input) {
+  const raw = String((input && input.type) || '').trim().toLowerCase();
+  const kind = raw === 'pump-it' ? 'pump' : raw === 'to-the-moon' ? 'moon' : raw;
+  if (!ANIMATE_TYPES.includes(kind)) throw new Error(`tipo inválido: ${raw || '(vazio)'}`);
+  if (!input.imageBase64 || typeof input.imageBase64 !== 'string') throw new Error(`arte ${kind} inválida`);
+  const buf = Buffer.from(input.imageBase64.replace(/^data:image\/[\w.+-]+;base64,/, ''), 'base64');
+  if (!buf.length || buf.length > 4 * 1024 * 1024) throw new Error(`arte ${kind} inválida`);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bearhub-animate-one-'));
+  try {
+    const inDir = path.join(dir, 'in'), outDir = path.join(dir, 'out');
+    fs.mkdirSync(inDir); fs.mkdirSync(outDir);
+    fs.writeFileSync(path.join(inDir, `${kind}.png`), buf);
+    await run('python3', [path.join(__dirname, 'animate.py'),
+      '--input-dir', inDir, '--output-dir', outDir, '--only', kind]);
+    const file = path.join(outDir, `${kind}.webm`);
+    return { sticker: { emoji: ANIMATE_EMOJI[kind], name: kind,
+      bytes: fs.statSync(file).size,
+      webmBase64: fs.readFileSync(file).toString('base64') } };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /* ---------- HTTP ---------- */
 let busy = Promise.resolve(); // 1 render por vez: protege o free tier
 function enqueue(job) {
@@ -560,8 +590,9 @@ function sendJson(res, code, obj) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    if (req.method === 'GET' && req.url === '/health') return sendJson(res, 200, { ok: true });
-    if (req.method !== 'POST' || !['/render-pack', '/animate-pack'].includes(req.url)) return sendJson(res, 404, { error: 'not found' });
+    const pathname = String(req.url || '').split('?')[0];
+    if (req.method === 'GET' && (pathname === '/' || pathname === '/health')) return sendJson(res, 200, { ok: true });
+    if (req.method !== 'POST' || !['/render-pack', '/animate-pack', '/animate-one'].includes(pathname)) return sendJson(res, 404, { error: 'not found' });
     if (!SECRET) return sendJson(res, 503, { error: 'STICKER_RENDER_SECRET não configurado' });
     if (req.headers['x-sticker-secret'] !== SECRET) return sendJson(res, 401, { error: 'unauthorized' });
 
@@ -573,7 +604,8 @@ const server = http.createServer(async (req, res) => {
     }
     const input = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     const result = await enqueue(() =>
-      req.url === '/animate-pack' ? animatePack(input) : renderPack(input));
+      pathname === '/animate-one' ? animateOne(input)
+        : pathname === '/animate-pack' ? animatePack(input) : renderPack(input));
     return sendJson(res, 200, result);
   } catch (err) {
     console.error(err);
@@ -584,4 +616,4 @@ const server = http.createServer(async (req, res) => {
 if (require.main === module) {
   server.listen(PORT, "0.0.0.0", () => console.log(`sticker render ouvindo na porta ${PORT}`));
 }
-module.exports = { renderPack, animatePack, TEMPLATES, frameSVG };
+module.exports = { renderPack, animatePack, animateOne, TEMPLATES, frameSVG };
