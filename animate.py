@@ -19,7 +19,7 @@ import argparse, json, math, os, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
 
-SIZE, FPS, DURATION = 512, 24, 2.5
+SIZE, FPS, DURATION = 512, 18, 2.5
 FRAMES = round(FPS * DURATION)        # 60
 BASE = 0.86                            # margem segura
 MAX_BYTES = 245 * 1024
@@ -143,13 +143,13 @@ def encode(frames_dir, out):
              os.path.join(frames_dir, "f%03d.png"),
              "-an", "-c:v", "libvpx-vp9", "-threads", "1", "-pix_fmt", "yuva420p",
              *rate_control, "-deadline", "realtime",
-             "-cpu-used", "6", "-row-mt", "1", "-auto-alt-ref", "0",
+             "-cpu-used", "8", "-row-mt", "1", "-auto-alt-ref", "0",
              "-t", str(DURATION), out],
             check=True, capture_output=True)
         return os.path.getsize(out)
 
     # VP9 aceita CRF de 0 a 63.
-    for crf in (46, 52, 58, 63):
+    for crf in (54, 60, 63):
         size = run(["-b:v", "0", "-crf", str(crf)])
         if size <= MAX_BYTES or (crf == 63 and size <= FALLBACK_MAX_BYTES):
             return size, crf
