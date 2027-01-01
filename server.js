@@ -588,10 +588,46 @@ function sendJson(res, code, obj) {
   res.end(body);
 }
 
+/* ---------- proxy GeckoTerminal estrito (alertas de compra do bot) ---------- */
+const GT_PATH_RE = /^networks\/(solana|eth|base|bsc|robinhood|chiliz-chain|xrpl)\/(?:tokens\/[A-Za-z0-9._:-]{1,128}\/pools|pools\/[A-Za-z0-9._:-]{1,128}\/trades(?:\?trade_volume_in_usd_greater_than=\d{1,12}(?:\.\d{1,8})?)?)$/;
+async function handleGtProxy(req, res) {
+  if (req.method !== 'GET') return sendJson(res, 405, { error: 'method not allowed' });
+  if (!SECRET) return sendJson(res, 503, { error: 'STICKER_RENDER_SECRET não configurado' });
+  if (req.headers['x-sticker-secret'] !== SECRET) return sendJson(res, 401, { error: 'unauthorized' });
+  const raw = String(req.url || '');
+  const qIndex = raw.indexOf('?');
+  const params = new URLSearchParams(qIndex >= 0 ? raw.slice(qIndex + 1) : '');
+  const gtPath = params.get('path') || '';
+  if (!GT_PATH_RE.test(gtPath)) return sendJson(res, 400, { error: 'invalid path' });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const upstream = await fetch('https://api.geckoterminal.com/api/v2/' + gtPath, {
+      headers: {
+        accept: 'application/json',
+        'user-agent': 'Mozilla/5.0 (compatible; BearHubTrackerBot/1.0; +https://t.me/BearHubTrackerBot)',
+      },
+      signal: ctl.signal,
+      redirect: 'manual',
+    });
+    const body = Buffer.from(await upstream.arrayBuffer());
+    res.writeHead(upstream.status, {
+      'Content-Type': upstream.headers.get('content-type') || 'application/json',
+      'Content-Length': body.length,
+      'Cache-Control': 'no-store',
+    });
+    res.end(body);
+  } catch (err) {
+    return sendJson(res, 502, { error: 'upstream failed' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const server = http.createServer(async (req, res) => {
   try {
     const pathname = String(req.url || '').split('?')[0];
     if (req.method === 'GET' && (pathname === '/' || pathname === '/health')) return sendJson(res, 200, { ok: true });
+    if (pathname === '/gt-proxy') return handleGtProxy(req, res);
     if (req.method !== 'POST' || !['/render-pack', '/animate-pack', '/animate-one'].includes(pathname)) return sendJson(res, 404, { error: 'not found' });
     if (!SECRET) return sendJson(res, 503, { error: 'STICKER_RENDER_SECRET não configurado' });
     if (req.headers['x-sticker-secret'] !== SECRET) return sendJson(res, 401, { error: 'unauthorized' });
